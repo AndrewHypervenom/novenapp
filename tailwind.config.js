@@ -1,3 +1,5 @@
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -7,31 +9,18 @@ export default {
   ],
   theme: {
     extend: {
+      // Los valores de cada tema (noche y alba) están en src/styles/globals.css
       colors: {
-        background: '#0A1018',
-        card: '#1A2233',
-        'christmas-red': '#FF4B4B',
-        'christmas-green': '#4CAF50',
-        'christmas-gold': '#FFD700',
+        sky: token('sky'),
+        panel: token('panel'),
+        ink: token('ink'),
+        mist: token('mist'),
+        gold: token('gold'),
+        rubric: token('rubric'),
       },
-      animation: {
-        shimmer: 'shimmer 2s infinite',
-        'fade-in': 'fadeIn 0.5s ease-in',
-        'slide-up': 'slideUp 0.5s ease-out',
-      },
-      keyframes: {
-        shimmer: {
-          '0%': { transform: 'translateX(-100%) skewX(-15deg)' },
-          '100%': { transform: 'translateX(200%) skewX(-15deg)' },
-        },
-        fadeIn: {
-          '0%': { opacity: '0' },
-          '100%': { opacity: '1' },
-        },
-        slideUp: {
-          '0%': { transform: 'translateY(20px)', opacity: '0' },
-          '100%': { transform: 'translateY(0)', opacity: '1' },
-        },
+      fontFamily: {
+        missal: ['"Alegreya Variable"', 'Georgia', 'serif'],
+        ui: ['"Alegreya Sans"', 'system-ui', 'sans-serif'],
       },
     },
   },

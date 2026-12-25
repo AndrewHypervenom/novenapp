@@ -1,112 +1,173 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { ChevronRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { useTheme } from '../context/ThemeContext';
+import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import Candle, { CandleDefs } from '../components/scene/Candle';
+import Star from '../components/scene/Star';
+import { days, getDay } from '../content/novena';
+import { useProgress } from '../context/ProgressContext';
+import { useSeason } from '../lib/season';
+import { startPandereta } from '../pandereta/usePandereta';
+
+const FIRST = days[0].number;
+const LAST = days[days.length - 1].number;
+const FULL_HEIGHT = 104;
+const UNEVEN = [0, 5, -3, 3, -5, 4, -2, 2, 0];
+
+// Las velas de los días que ya pasaron se han ido gastando
+function candleHeight(number, lit, today) {
+  const natural = FULL_HEIGHT + UNEVEN[number - FIRST];
+  return lit ? Math.max(38, natural - 8 - ((today ?? LAST) - number) * 7) : natural;
+}
+
+function describe({ day, season, done, started, justLit, allLit }) {
+  const { number, ordinal, title, description } = day;
+  const isToday = season.today === number;
+
+  if (justLit && allLit && number === LAST) {
+    return {
+      rubric: '¡Feliz Navidad!',
+      title: 'Las nueve velas están encendidas',
+      text: 'Terminaste la novena. Que el Niño Jesús nazca hoy en tu casa.',
+      action: 'Volver a rezar',
+    };
+  }
+  if (justLit) {
+    const next = getDay(number + 1);
+    return {
+      rubric: 'Encendiste tu vela',
+      title,
+      text: next
+        ? `${isToday ? 'Mañana sigue' : 'Sigue'} el ${next.ordinal.toLowerCase()} día: ${next.title}.`
+        : description,
+      action: 'Volver a rezar',
+    };
+  }
+
+  const waiting = season.phase === 'before' && number === FIRST;
+  return {
+    rubric: waiting
+      ? `${season.daysLeft === 1 ? 'Falta 1 día' : `Faltan ${season.daysLeft} días`} para empezar`
+      : isToday
+        ? `Hoy es el ${ordinal.toLowerCase()} día`
+        : `${ordinal} día, ${number} de diciembre`,
+    title,
+    text: description,
+    action: done
+      ? 'Volver a rezar'
+      : started
+        ? 'Seguir donde ibas'
+        : isToday
+          ? 'Rezar la novena de hoy'
+          : 'Rezar este día',
+  };
+}
 
 const Home = () => {
-  const { isDarkMode } = useTheme();
-  
-  // Obtener fecha actual (Bogotá)
-  const bogotaDate = new Date().toLocaleString('es-CO', {
-    timeZone: 'America/Bogota',
-    month: 'long',
-    day: 'numeric',
+  const season = useSeason();
+  const { isDone, stepOf } = useProgress();
+  const { state } = useLocation();
+  const lastLit = state?.lit;
+  const [selected, setSelected] = useState(
+    lastLit ?? season.today ?? (season.phase === 'after' ? LAST : FIRST),
+  );
+
+  const isLit = (number) =>
+    isDone(number) ||
+    season.phase === 'after' ||
+    (season.phase === 'during' && number < season.today);
+
+  const copy = describe({
+    day: getDay(selected),
+    season,
+    done: isDone(selected),
+    started: stepOf(selected) > 0,
+    justLit: lastLit === selected,
+    allLit: days.every(({ number }) => isLit(number)),
   });
 
-  // Obtener el día actual de diciembre
-  const currentDay = new Date().getDate();
-  const currentMonth = new Date().getMonth() + 1;
-  const isDecember = currentMonth === 12;
-  
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="pb-20 px-4"
-    >
-      <motion.p 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="text-center text-[#B4C6EF] mt-4 mb-8"
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 sm:px-6">
+      <CandleDefs />
+
+      <section
+        aria-label="Los nueve días"
+        className="relative h-[clamp(15.5rem,37dvh,25rem)] shrink-0"
+        style={{ '--i': selected - FIRST }}
       >
-        {bogotaDate} • Bogotá, Colombia
-      </motion.p>
-
-      {isDecember && currentDay >= 16 && currentDay <= 24 && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8 p-4 rounded-xl bg-[#FFD700]/10 border border-[#FFD700]/20"
-        >
-          <h2 className="text-[#FFD700] font-medium">Hoy es el día {currentDay}</h2>
-          <p className="text-[#B4C6EF] text-sm mt-1">
-            ¡Es momento de hacer las oraciones del día!
-          </p>
-          <Link to={`/day/${currentDay}`}>
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="mt-3 w-full py-2 px-4 rounded-lg bg-[#FFD700] text-[#0B1121] font-medium"
-            >
-              Comenzar oraciones de hoy
-            </motion.button>
-          </Link>
-        </motion.div>
-      )}
-
-      <div className="space-y-3">
-        {[...Array(9)].map((_, index) => {
-          const dayNumber = index + 16;
-          const isToday = isDecember && currentDay === dayNumber;
-          const isPast = isDecember && currentDay > dayNumber;
-          
-          return (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-            >
-              <Link to={`/day/${dayNumber}`}>
-              <motion.div
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className={`group relative overflow-hidden rounded-xl 
-                    bg-gray-50 dark:bg-[#1A2234] hover:bg-gray-100 dark:hover:bg-[#1E2943] 
-                    border border-gray-200 dark:border-[#2A3654] p-4 
-                    transition-all duration-200
-                    ${isToday ? 'ring-2 ring-amber-500 dark:ring-[#FFD700]' : ''}`}
+        <span className="guiding-beam-soft">
+          <span className="guiding-beam" />
+        </span>
+        <span className="guiding-star">
+          <Star className="relative w-full" />
+        </span>
+        <ol className="absolute inset-x-0 bottom-0 grid grid-cols-9">
+          {days.map(({ number, title }, index) => {
+            const lit = isLit(number);
+            const active = number === selected;
+            return (
+              <li key={number} className="flex">
+                <button
+                  type="button"
+                  onClick={() => setSelected(number)}
+                  aria-pressed={active}
+                  aria-label={`${number} de diciembre, ${title}${lit ? ', vela encendida' : ''}`}
+                  className="group flex w-full flex-col items-center justify-end rounded-xl"
                 >
-                <div className="flex items-center gap-3">
-                    <span className="text-amber-500 dark:text-[#FFD700]">
-                    {isPast ? '✓' : isToday ? '★' : '⭐'}
-                    </span>
-                    <div className="flex-1">
-                    <h3 className="text-gray-900 dark:text-white text-lg">
-                        Día {dayNumber} de Diciembre
-                        {isToday && (
-                        <span className="ml-2 text-xs text-amber-500 dark:text-[#FFD700]">
-                            (Hoy)
-                        </span>
-                        )}
-                    </h3>
-                    <p className="text-gray-600 dark:text-[#B4C6EF] text-sm">
-                        {isPast ? 'Oraciones completadas' : isToday ? 'Hacer oraciones de hoy' : 'Ver oraciones del día'}
-                    </p>
-                    </div>
-                    <ChevronRight 
-                    className="w-5 h-5 text-gray-400 dark:text-[#B4C6EF] 
-                        group-hover:transform group-hover:translate-x-1 transition-transform" 
+                  <span className={`candle-stand ${active ? 'is-active' : ''}`}>
+                    <Candle
+                      height={candleHeight(number, lit, season.today)}
+                      lit={lit}
+                      igniting={lastLit === number}
+                      seed={index}
                     />
-                </div>
-                </motion.div>
-              </Link>
-            </motion.div>
-          );
-        })}
-      </div>
-    </motion.div>
+                  </span>
+                  <span
+                    className={`flex h-9 items-center font-missal text-lg transition-colors ${
+                      active ? 'font-bold text-gold' : 'text-mist group-hover:text-ink'
+                    }`}
+                  >
+                    {number}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <section
+        key={selected}
+        aria-live="polite"
+        className="mt-3 grid gap-x-14 gap-y-3 px-1 lg:mt-8 lg:grid-cols-[1.15fr_1fr] lg:items-end"
+      >
+        <div>
+          <p className="rubric enter text-xl">{copy.rubric}</p>
+          <h1
+            className="headline enter mt-1 text-[clamp(2.9rem,13.4vw,5.6rem)]"
+            style={{ '--enter-delay': '60ms' }}
+          >
+            {copy.title}
+          </h1>
+        </div>
+        <div className="enter" style={{ '--enter-delay': '130ms' }}>
+          <p className="text-pretty text-[1.13rem] leading-snug text-mist">{copy.text}</p>
+          <Link to={`/day/${selected}`} className="btn btn-gold mt-5 w-full sm:w-auto sm:min-w-72">
+            {copy.action}
+            <ArrowRight className="h-5 w-5" strokeWidth={2.5} />
+          </Link>
+        </div>
+      </section>
+
+      <Link to="/pandereta" onClick={startPandereta} className="pandereta-band mb-6 mt-10">
+        <span className="relative z-10 block max-w-[50%] py-6 pl-6 sm:py-8 sm:pl-9">
+          <span className="block font-missal text-3xl font-medium leading-none">Pandereta</span>
+          <span className="mt-2 block text-[1.06rem] leading-snug text-[#ffe3cf]">
+            Suena al agitar el celular, para los gozos.
+          </span>
+        </span>
+        <img src="/assets/images/pandereta.webp" alt="" width="640" height="640" />
+      </Link>
+    </main>
   );
 };
 

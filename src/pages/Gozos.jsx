@@ -1,174 +1,191 @@
-import React, { useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import { Star } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, ArrowRight, Flame, Music } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import Header from '../components/layout/Header';
+import PanderetaIcon from '../components/ui/PanderetaIcon';
+import Steps from '../components/ui/Steps';
+import { estribillo, getDay, gozos } from '../content/novena';
+import { GOZOS_STEP, useNovenaFlow } from '../lib/useNovenaFlow';
+import { useSwipe } from '../lib/useSwipe';
+import { useWakeLock } from '../lib/useWakeLock';
+import { usePandereta } from '../pandereta/usePandereta';
+
+// Se empieza cantando el estribillo; después, cada gozo lo repite al final
+const PAGES = [{ label: 'Estribillo', lines: estribillo, opening: true }].concat(
+  gozos.map((lines, index) => ({ label: `Gozo ${index + 1}`, lines })),
+);
+
+const isTouch = window.matchMedia('(pointer: coarse)').matches;
+const HINTS = {
+  granted: 'Agita el celular o toca el parche',
+  denied: 'Tócala con el dedo. Para agitarla, vuelve a entrar y permite el movimiento.',
+  unsupported: isTouch ? 'Tócala con el dedo, en el parche o en el aro' : 'Toca el parche, el aro o la barra espaciadora',
+};
+
+const Lines = ({ lines }) =>
+  lines.map((line) => (
+    <span key={line} className="block">
+      {line}
+    </span>
+  ));
+
+const Chorus = () => (
+  <p className="chorus">
+    <span className="rubric mb-0.5 block text-[0.86em] not-italic">Todos</span>
+    <Lines lines={estribillo} />
+  </p>
+);
+
+const PanderetaPrompt = ({ status, played, onStart }) => {
+  if (!status.sound) {
+    return (
+      <button type="button" onClick={onStart} className="btn btn-gold">
+        Tocar la pandereta
+      </button>
+    );
+  }
+  return (
+    <p
+      role="status"
+      className={`max-w-[18.5rem] rounded-3xl bg-sky/85 px-4 py-2 text-center text-[1.06rem] leading-snug text-ink transition-opacity duration-700 ${
+        played && status.motion !== 'denied' ? 'opacity-0' : ''
+      }`}
+    >
+      {HINTS[status.motion]}
+    </p>
+  );
+};
 
 const GozosView = () => {
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const solo = pathname === '/pandereta';
+  const day = getDay(params.get('dia'))?.number;
+  const query = day ? `?dia=${day}` : '';
+
+  const [page, setPage] = useState(0);
+  const lyricsRef = useRef(null);
+  const canvasRef = useRef(null);
+  const padRef = useRef(null);
+  const { status, view, played, pad, start } = usePandereta({ canvasRef, padRef, solo });
+  const continueNovena = useNovenaFlow(day);
+  useWakeLock();
+
+  const { label, lines, opening } = PAGES[page];
+  const isLast = page === PAGES.length - 1;
+  const goTo = (next) => {
+    if (next < 0 || next >= PAGES.length) return;
+    setPage(next);
+    lyricsRef.current?.scrollTo(0, 0);
+  };
+  const swipe = useSwipe({ onNext: () => goTo(page + 1), onPrevious: () => goTo(page - 1) });
+
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    
-    // Configurar el observador de intersección
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('border-[#FFD700]/50');
-            entry.target.querySelector('.estribillo')?.classList.add('opacity-100');
-          } else {
-            entry.target.classList.remove('border-[#FFD700]/50');
-            entry.target.querySelector('.estribillo')?.classList.remove('opacity-100');
-          }
-        });
-      },
-      {
-        threshold: 0.5,
-        rootMargin: '-10% 0px -10% 0px'
-      }
-    );
-
-    // Observar todos los gozos
-    document.querySelectorAll('.gozo-item').forEach((gozo) => {
-      observer.observe(gozo);
-    });
-
-    return () => observer.disconnect();
-  }, []);
-
-  const estribillo = `Dulce Jesús mío, mi niño adorado
-¡Ven a nuestras almas! ¡Ven no tardes tanto!`;
-
-  const gozosText = [
-    {
-      text: `¡Oh, Sapiencia suma del Dios soberano,
-que a nivel de un niño te hayas rebajado!
-¡Oh, Divino Niño, ven para enseñarnos
-la prudencia que hace verdaderos sabios!`
-    },
-    {
-      text: `¡Oh, Adonaí potente que, a Moisés hablando,
-de Israel al pueblo fuiste prometiendo!
-¡Ah, ven prontamente para rescatarnos,
-y que un niño débil muestre fuerte brazo!`
-    },
-    {
-      text: `¡Oh, raíz sagrada de José, que en lo alto
-presenta al orbe tu fragante nardo!
-Dulcísimo Niño que has sido llamado
-Lirio de los valles, Bella flor del campo.`
-    },
-    {
-      text: `¡Oh, Llave de David que abre al desterrado
-las cerradas puertas del regio palacio!
-¡Sácanos, Oh Niño, con tu blanca mano,
-de la cárcel triste que labró el pecado!`
-    },
-    {
-      text: `¡Oh, lumbre de Oriente, sol de eternos rayos,
-que entre las tinieblas tu esplendor veamos!
-Niño tan precioso, dicha del cristiano,
-luzca la sonrisa de tus dulces labios.`
-    },
-    {
-      text: `¡Espejo sin mancha, santo de los santos,
-sin igual imagen del Dios soberano!
-¡Borra nuestras culpas, salva al desterrado
-y en forma de niño, da al mísero amparo!`
-    },
-    {
-      text: `¡Rey de las naciones, Emmanuel preclaro,
-De Israel anhelo, Pastor del rebaño!
-¡Niño que apacientas con suave cayado
-ya la oveja arisca, ya el cordero manso!`
-    },
-    {
-      text: `¡Ábranse los cielos y llueva de lo alto
-bienhechor rocío como riego santo!
-¡Ven hermoso Niño, ven Dios humanado!
-¡Luce, Dios estrella! ¡Brota, flor del campo!`
-    },
-    {
-      text: `¡Ven, que ya María previene sus brazos,
-do su niño vean, en tiempo cercano!
-¡Ven, que ya José, con anhelo sacro,
-se dispone a hacerse de tu amor sagrario!`
-    },
-    {
-      text: `¡Del débil auxilio, del doliente amparo,
-consuelo del triste, luz del desterrado!
-¡Vida de mi vida, mi dueño adorado,
-mi constante amigo, mi divino hermano!`
-    },
-    {
-      text: `¡Ven ante mis ojos, de ti enamorados!
-¡Bese ya tus plantas! ¡Bese ya tus manos!
-¡Prosternado en tierra, te tiendo los brazos,
-y aún más que mis frases, te dice mi llanto!`
-    },
-    {
-      text: `¡Ven, Salvador nuestro, por quien suspiramos
-Ven a nuestras almas, Ven, no tardes tanto!`
-    }
-  ];
+    if (solo) return undefined;
+    const onKeyDown = ({ key }) => {
+      if (key === 'ArrowRight') setPage((current) => Math.min(current + 1, PAGES.length - 1));
+      if (key === 'ArrowLeft') setPage((current) => Math.max(current - 1, 0));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [solo]);
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="container mx-auto px-4 py-6 pb-24 max-w-2xl"
-    >
-      <div className="rounded-2xl bg-[#1A2234] p-6 shadow-lg overflow-hidden relative">
-        {/* Decoración con estrellas en el título */}
-        <div className="absolute top-6 left-6">
-          <Star className="w-4 h-4 text-[#FFD700]/10" />
-        </div>
-        <div className="absolute top-6 right-6">
-          <Star className="w-4 h-4 text-[#FFD700]/10" />
-        </div>
+    <div className="stage" data-solo={solo || undefined} data-opening={opening || undefined}>
+      <canvas ref={canvasRef} className="stage-canvas" data-ready={view === 'ready' || undefined} aria-hidden="true" />
 
-        <h1 className="text-3xl font-bold text-[#FFD700] mb-8 text-center">
-          Gozos de la Novena
-        </h1>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-12 text-center"
+      <Header
+        back={day ? `/day/${day}` : '/'}
+        backLabel={day ? 'Volver a las oraciones' : undefined}
+        title={solo ? 'Pandereta' : 'Gozos'}
+        caption={solo ? 'Para los gozos de la novena' : opening ? 'Dulce Jesús mío' : `${label} de ${gozos.length}`}
+      >
+        <Link
+          to={`${solo ? '/gozos' : '/pandereta'}${query}`}
+          replace
+          className="icon-btn"
+          aria-label={solo ? 'Ver la letra de los gozos' : 'Ver solo la pandereta'}
         >
-          <p className="text-[#FFD700] text-xl italic font-medium leading-relaxed whitespace-pre-line">
-            {estribillo}
-          </p>
-        </motion.div>
+          {solo ? <Music className="h-6 w-6" /> : <PanderetaIcon className="h-6 w-6" />}
+        </Link>
+      </Header>
 
-        <div className="space-y-12">
-          {gozosText.map((gozo, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="gozo-item relative pl-8 border-l-2 border-[#FFD700]/20 group transition-all duration-500"
-            >
-              <div className="absolute -left-4 top-0 w-8 h-8 bg-[#1A2234] border border-[#FFD700]/20 rounded-full flex items-center justify-center text-[#FFD700] text-sm">
-                {index + 1}
-              </div>
-              
-              <div className="text-[#B4C6EF] text-center leading-relaxed">
-                <p className="whitespace-pre-line mb-6">{gozo.text}</p>
-                
-                <p className="estribillo text-[#FFD700] italic text-sm opacity-70 transition-all duration-500">
-                  {estribillo}
+      {!solo && <Steps labels={PAGES.map((item) => item.label)} current={page} onSelect={goTo} />}
+
+      <section ref={lyricsRef} className="stage-lyrics" {...(solo ? {} : swipe)}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={solo ? 'solo' : page}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="mx-auto w-fit"
+          >
+            {solo || opening ? (
+              <p className="refrain">
+                <Lines lines={estribillo} />
+              </p>
+            ) : (
+              <>
+                <p className="verse">
+                  <Lines lines={lines} />
                 </p>
-              </div>
-              
-            </motion.div>
-          ))}
+                <Chorus />
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      <div ref={padRef} className="stage-pad" role="application" aria-label="Pandereta: toca para que suene" {...pad}>
+        {view !== 'ready' && <img src="/assets/images/pandereta.webp" alt="" draggable="false" />}
+      </div>
+
+      <div className="stage-controls">
+        {!solo && (
+          <button
+            type="button"
+            onClick={() => goTo(page - 1)}
+            disabled={page === 0}
+            className="btn btn-quiet h-14 w-14 shrink-0 !px-0 disabled:opacity-30"
+            aria-label="Gozo anterior"
+          >
+            <ArrowLeft className="h-6 w-6" />
+          </button>
+        )}
+
+        <div className="flex min-h-14 flex-1 items-center justify-center">
+          {isLast && !solo ? (
+            day ? (
+              <button type="button" onClick={() => continueNovena(GOZOS_STEP + 1)} className="btn btn-gold !px-5">
+                <Flame className="h-5 w-5" />
+                Encender la vela
+              </button>
+            ) : (
+              <Link to="/" className="btn btn-gold !px-5">
+                Volver al inicio
+              </Link>
+            )
+          ) : (
+            <PanderetaPrompt status={status} played={played} onStart={() => start()} />
+          )}
         </div>
 
-        <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
-          <div className="absolute top-4 right-4 w-24 h-24 bg-[#FFD700]/5 rounded-full blur-2xl" />
-          <div className="absolute bottom-4 left-4 w-32 h-32 bg-[#FFD700]/5 rounded-full blur-2xl" />
-        </div>
+        {!solo && (
+          <button
+            type="button"
+            onClick={() => goTo(page + 1)}
+            disabled={isLast}
+            className="btn btn-quiet h-14 w-14 shrink-0 !px-0 disabled:opacity-30"
+            aria-label="Gozo siguiente"
+          >
+            <ArrowRight className="h-6 w-6" />
+          </button>
+        )}
       </div>
-    </motion.div>
+    </div>
   );
 };
 

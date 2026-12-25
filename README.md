@@ -5,9 +5,9 @@ Una aplicación web moderna para seguir la tradicional Novena de Aguinaldos. Est
 
 
 ### 🌐 Demo en Vivo
-Prueba la aplicación aquí: [Novena de Aguinaldos App](https://novenapp-k9ul0kunc-andrewhypervenom.vercel.app/ "Novena de Aguinaldos App")
+Prueba la aplicación aquí: [Novena de Aguinaldos App](https://novenapp-andrewhypervenom.vercel.app/ "Novena de Aguinaldos App")
 
-![image](https://github.com/user-attachments/assets/527bd2cb-b311-43d7-8ef2-23ff7e61e1ec)
+![Novena de Aguinaldos con pandereta](public/og.jpg)
 
 
 ------------
@@ -15,14 +15,27 @@ Prueba la aplicación aquí: [Novena de Aguinaldos App](https://novenapp-k9ul0ku
 
 ### ✨ Características
 
-- 📱 Diseño responsive y adaptable a cualquier dispositivo
-- 🌓 Modo claro/oscuro
-- 📏 Control de tamaño de texto para mejor accesibilidad
-- ⚡ Navegación fluida entre oraciones
-- 🎨 Interfaz moderna con animaciones suaves
-- ❄️ Efectos visuales navideños
-- 📖 Contenido completo de la novena
+- 🪘 Pandereta para los gozos: suena al agitar el celular, al tocarla con el dedo o con la barra espaciadora
+- 🕯️ Una vela por cada día: se enciende al terminar de rezar
+- 📖 Contenido completo de la novena, en el orden en que se reza
 - 🔄 Progreso guardado automáticamente
+- 📶 Se puede instalar en el celular y funciona sin conexión
+- 🌓 Dos temas: Noche y Alba
+- 📏 Control de tamaño de texto para mejor accesibilidad
+- 📱 Diseño adaptable a celular, tableta, computador y televisor
+
+------------
+
+
+### 🪘 La pandereta
+
+Toca **Tocar la pandereta** una vez para darle permiso de sonar y de sentir el movimiento. Desde ahí:
+
+- **Agitar el celular** hace sonar las sonajas, más fuerte entre más fuerte se agite.
+- **Tocar el parche o el aro** con el dedo da dos sonidos distintos.
+- **La barra espaciadora** la toca en un computador.
+
+El sensor de movimiento solo funciona en páginas seguras (`https`). Para probar el agite hay que abrir la versión publicada; en `localhost` se prueba con el mouse o el teclado.
 
 ------------
 
@@ -33,9 +46,13 @@ Prueba la aplicación aquí: [Novena de Aguinaldos App](https://novenapp-k9ul0ku
 - React
 - Vite
 - Tailwind CSS
+- Three.js (pandereta 3D)
+- Web Audio API (el sonido se genera en el momento, sin grabaciones)
 - Framer Motion
 - React Router DOM
+- Radix UI
 - Lucide React
+- Vite PWA (instalación y uso sin conexión)
 
 ------------
 
@@ -85,17 +102,25 @@ npm run dev
 
 
 ### 🎨 Personalización
+#### Textos
+Todos los textos están en `src/content/novena.js`: oraciones, días, gozos y estribillo. El orden en que se reza se cambia ahí mismo, en `novenaOrder`.
+
+#### Pandereta
+- `src/pandereta/shakeDetector.js` para qué tan fuerte hay que agitar (`THRESHOLD`)
+- `src/pandereta/synth.js` para el sonido
+- `src/pandereta/paint.js` para la pintura del parche
+
 #### Temas
 El tema se puede personalizar modificando:
 
-- `tailwind.config.js` para colores y estilos base
-- `ThemeContext.jsx` para la lógica del modo oscuro
-- `globals.css` para estilos globales
+- `globals.css` para los colores de Noche y Alba y los estilos globales
+- `tailwind.config.js` para las tipografías
+- `ThemeContext.jsx` para la lógica del cambio de tema
 
 #### Accesibilidad
 El tamaño de fuente se puede ajustar usando:
 
-- Botones A- y A+ en la interfaz
+- El botón Aa, arriba a la derecha en todas las pantallas
 - `FontSizeContext.jsx` para la lógica de tamaño de texto
 
 ------------

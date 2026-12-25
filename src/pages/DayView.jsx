@@ -1,174 +1,120 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronRight, ChevronLeft, Star } from 'lucide-react';
-import { commonPrayers, daysContent } from './prayerContent';
+import { useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, ArrowRight, ChevronDown, Flame } from 'lucide-react';
+import { Navigate, useParams } from 'react-router-dom';
+import Header from '../components/layout/Header';
+import Steps from '../components/ui/Steps';
+import { getDay, novenaOrder, prayers, responses } from '../content/novena';
+import { useProgress } from '../context/ProgressContext';
+import { GOZOS_STEP, useNovenaFlow } from '../lib/useNovenaFlow';
+import { useSwipe } from '../lib/useSwipe';
+import { useWakeLock } from '../lib/useWakeLock';
+import { wakePandereta } from '../pandereta/usePandereta';
 
-const DayView = () => {
-  const { dayNumber } = useParams();
-  const [currentStep, setCurrentStep] = useState(0);
-  const ordinalDay = getOrdinalDay(dayNumber);
-
-  const steps = [
-    { title: commonPrayers.daily.title, content: commonPrayers.daily.content },
-    { title: commonPrayers.virgin.title, content: commonPrayers.virgin.content },
-    { title: commonPrayers.joseph.title, content: commonPrayers.joseph.content },
-    { title: commonPrayers.jesus.title, content: commonPrayers.jesus.content },
-    { title: `Oración para el día ${dayNumber}`, content: daysContent[dayNumber]?.prayer }
-  ];
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [currentStep]);
-
-  const nextStep = () => {
-    if (currentStep < steps.length - 1) {
-      setCurrentStep(currentStep + 1);
+const buildSteps = (day) =>
+  novenaOrder.map((id) => {
+    if (id === 'gozos') return { id, title: 'Gozos' };
+    if (id === 'dia') {
+      return {
+        id,
+        title: day.title,
+        intro: `Oración para el ${day.number} de diciembre`,
+        paragraphs: day.paragraphs,
+        rubric: { text: 'Se hace la petición' },
+      };
     }
-  };
+    return prayers.find((prayer) => prayer.id === id);
+  });
 
-  const prevStep = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
-
-  const isLastStep = currentStep === steps.length - 1;
+// Lo que se responde al terminar la oración, con el texto a la mano
+const Rubric = ({ text, response }) => {
+  if (!response) return <p className="rubric mt-8 text-[1.35rem]">{text}</p>;
 
   return (
-    <div className="container mx-auto px-4 py-6 pb-24 max-w-2xl">
-      <div className="sticky top-0 z-10 bg-white/80 dark:bg-[#0B1121]/80 backdrop-blur-lg mb-6 -mx-4 px-4 py-2">
-        <div className="flex justify-between items-center">
-          <div className="text-sm text-gray-600 dark:text-gray-400">
-            Paso {currentStep + 1} de {steps.length}
-          </div>
-          <div className="text-sm text-gray-600 dark:text-gray-400">
-            {steps[currentStep].title}
-          </div>
-        </div>
+    <details className="group mt-8">
+      <summary className="rubric flex min-h-11 cursor-pointer list-none items-center gap-2 text-[1.35rem] [&::-webkit-details-marker]:hidden">
+        {text}
+        <ChevronDown className="h-5 w-5 shrink-0 transition-transform duration-300 group-open:rotate-180" />
+      </summary>
+      <p className="prayer pt-2">{responses[response].text}</p>
+    </details>
+  );
+};
+
+const Reader = ({ day }) => {
+  const steps = useMemo(() => buildSteps(day), [day]);
+  const { stepOf } = useProgress();
+  const goTo = useNovenaFlow(day.number);
+  useWakeLock();
+
+  // Al volver de los gozos se retoma la oración anterior
+  const saved = Math.min(stepOf(day.number), steps.length - 1);
+  const current = saved === GOZOS_STEP ? Math.max(0, saved - 1) : saved;
+  const step = steps[current];
+  const next = steps[current + 1];
+
+  const forward = () => {
+    if (current + 1 === GOZOS_STEP) wakePandereta();
+    goTo(current + 1);
+  };
+  const backward = () => current > 0 && goTo(current - 1);
+  const swipe = useSwipe({ onNext: forward, onPrevious: backward });
+
+  return (
+    <div className="min-h-dvh pb-40" {...swipe}>
+      <div className="sticky top-0 z-20 bg-gradient-to-b from-[rgb(var(--sky-top))] from-80% to-transparent pb-3">
+        <Header back="/" title={`${day.ordinal} día`} caption={`${day.number} de diciembre`} />
+        <Steps labels={steps.map(({ title }) => title)} current={current} onSelect={goTo} />
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentStep}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          className="rounded-2xl bg-gray-50 dark:bg-[#1A2234] p-6 shadow-sm relative overflow-hidden"
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.article
+          key={step.id}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.28, ease: 'easeOut' }}
+          className="mx-auto max-w-2xl px-6 pt-5"
         >
-          {/* Decoración con estrellas */}
-          <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
-            {/* Estrella superior */}
-            <div className="absolute -top-2 left-1/2 -translate-x-1/2 text-[#FFD700]/10">
-              <Star className="w-12 h-12" />
-            </div>
-            
-            {/* Estrellas laterales */}
-            <div className="absolute left-2 top-1/2 -translate-y-1/2 h-32 flex flex-col justify-between opacity-10">
-              <Star className="w-3 h-3 text-[#FFD700]" />
-              <Star className="w-2 h-2 text-[#FFD700]" />
-              <Star className="w-3 h-3 text-[#FFD700]" />
-            </div>
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 h-32 flex flex-col justify-between opacity-10">
-              <Star className="w-3 h-3 text-[#FFD700]" />
-              <Star className="w-2 h-2 text-[#FFD700]" />
-              <Star className="w-3 h-3 text-[#FFD700]" />
-            </div>
-
-            {/* Destellos en las esquinas */}
-            <div className="absolute top-4 left-4 w-2 h-2 bg-[#FFD700]/20 rounded-full" />
-            <div className="absolute top-8 left-8 w-1 h-1 bg-[#FFD700]/30 rounded-full" />
-            <div className="absolute top-4 right-4 w-2 h-2 bg-[#FFD700]/20 rounded-full" />
-            <div className="absolute top-8 right-8 w-1 h-1 bg-[#FFD700]/30 rounded-full" />
-
-            {/* Bordes decorativos */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-4/5 h-[1px] bg-gradient-to-r from-transparent via-[#FFD700]/20 to-transparent" />
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4/5 h-[1px] bg-gradient-to-r from-transparent via-[#FFD700]/20 to-transparent" />
-          </div>
-
-          <div className="prose dark:prose-invert max-w-none relative">
-            <div className="flex items-center gap-2 mb-1">
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-[#FFD700] m-0">
-                {steps[currentStep].title}
-              </h2>
-              <Star className="w-4 h-4 text-[#FFD700]/30" />
-            </div>
-
-            {currentStep === 4 && (
-              <p className="text-sm text-gray-600 dark:text-[#FFD700]/60 italic mt-1 mb-4">
-                ({ordinalDay} día)
+          {step.intro && <p className="rubric mb-1 text-xl">{step.intro}</p>}
+          <h1 className="headline mb-7 text-[clamp(2.5rem,11.4vw,4.4rem)]">{step.title}</h1>
+          <div className="prayer">
+            {step.paragraphs.map((paragraph, index) => (
+              <p key={index} className={index === 0 ? 'drop-cap' : undefined}>
+                {paragraph}
               </p>
-            )}
-            
-            <div className="text-gray-600 dark:text-[#B4C6EF] whitespace-pre-line mb-8">
-              {steps[currentStep].content}
-            </div>
-
-            <div className="flex justify-between gap-2 mt-6 flex-wrap">
-              <motion.button
-                onClick={prevStep}
-                disabled={currentStep === 0}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className={`flex items-center whitespace-normal px-4 py-2 rounded-lg min-w-[100px]
-                  ${currentStep === 0 
-                    ? 'opacity-50 cursor-not-allowed' 
-                    : 'hover:bg-[#2A3654]/20'
-                  } transition-all duration-200`}
-              >
-                <ChevronLeft className="w-4 h-4 mr-1 flex-shrink-0 text-[#B4C6EF]" strokeWidth={2.5} />
-                <span className="text-sm text-[#B4C6EF]">Anterior</span>
-              </motion.button>
-
-              {isLastStep ? (
-                <Link 
-                  to="/gozos" 
-                  className="flex-shrink-0"
-                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                >
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="flex items-center whitespace-normal px-4 py-2 rounded-lg min-w-[100px]
-                      bg-[#FFD700]/20 hover:bg-[#FFD700]/30 transition-all duration-200"
-                  >
-                    <span className="text-sm text-[#FFD700]">Ir a Gozos</span>
-                    <ChevronRight className="w-4 h-4 ml-1 flex-shrink-0 text-[#FFD700]" strokeWidth={2.5} />
-                  </motion.button>
-                </Link>
-              ) : (
-                <motion.button
-                  onClick={nextStep}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl
-                    bg-[#FFD700]/20 hover:bg-[#FFD700]/30 transition-all duration-200"
-                >
-                  <span className="text-[#FFD700]">Siguiente</span>
-                  <ChevronRight className="w-5 h-5 text-[#FFD700]" strokeWidth={2.5} />
-                </motion.button>
-              )}
-            </div>
+            ))}
           </div>
-        </motion.div>
+          {step.rubric && <Rubric {...step.rubric} />}
+        </motion.article>
       </AnimatePresence>
+
+      <footer className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-sky from-55% to-transparent pt-10">
+        <div className="pointer-events-auto mx-auto flex max-w-2xl gap-3 px-5 pb-5">
+          <button
+            type="button"
+            onClick={backward}
+            disabled={current === 0}
+            className="btn btn-quiet w-16 shrink-0 bg-panel !px-0 disabled:opacity-40"
+            aria-label="Anterior"
+          >
+            <ArrowLeft className="h-6 w-6" />
+          </button>
+          <button type="button" onClick={forward} className="btn btn-gold min-w-0 flex-1 !px-6">
+            <span className="truncate">{next ? (next.short ?? next.title) : 'Encender la vela'}</span>
+            {next ? <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.5} /> : <Flame className="h-5 w-5 shrink-0" />}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };
 
-const getOrdinalDay = (day) => {
-  const ordinals = {
-    '16': 'Primer',
-    '17': 'Segundo',
-    '18': 'Tercer',
-    '19': 'Cuarto',
-    '20': 'Quinto',
-    '21': 'Sexto',
-    '22': 'Séptimo',
-    '23': 'Octavo',
-    '24': 'Noveno'
-  };
-  return ordinals[day] || '';
+const DayView = () => {
+  const { dayNumber } = useParams();
+  const day = getDay(dayNumber);
+  if (!day) return <Navigate to="/" replace />;
+  return <Reader key={day.number} day={day} />;
 };
 
 export default DayView;
