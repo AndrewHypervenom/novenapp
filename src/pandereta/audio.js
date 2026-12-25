@@ -1,16 +1,5 @@
 import { isIOS } from './platform';
-
-const SAMPLE_RATE = 44100;
-
-// Curva de saturación suave: deja sumar muchos golpes sin que el parlante se rompa
-function softClip() {
-  const curve = new Float32Array(2048);
-  for (let i = 0; i < curve.length; i++) {
-    const x = (i / (curve.length - 1)) * 2 - 1;
-    curve[i] = Math.tanh(x * 1.6) / Math.tanh(1.6);
-  }
-  return curve;
-}
+import workletUrl from './pandereta.worklet.js?worker&url';
 
 function silentWav() {
   const header = new Uint8Array(44 + 800).fill(128, 44);
@@ -33,40 +22,14 @@ function silentWav() {
 
 class PanderetaAudio {
   context = null;
-  output = null;
-  banks = null;
-  samples = null;
-  last = {};
+  engine = null;
+  order = null; // le da órdenes a la simulación: ver los métodos de Jingles
+  lastMove = {};
   silentPlayer = null;
 
-  // Prepara los sonidos sin bloquear la pantalla. Se puede llamar antes de tocar.
+  // Descarga la simulación antes del primer toque, para que suene de una
   load() {
-    this.samples ??= this.synthesize().catch((error) => {
-      this.samples = null; // falló la red: el siguiente toque lo vuelve a intentar
-      throw error;
-    });
-    return this.samples;
-  }
-
-  synthesize() {
-    return new Promise((resolve, reject) => {
-      const inPage = () =>
-        import('./synth').then(({ renderPandereta }) => resolve(renderPandereta(SAMPLE_RATE)), reject);
-      try {
-        const worker = new Worker(new URL('./synth.worker.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => {
-          resolve(data);
-          worker.terminate();
-        };
-        worker.onerror = () => {
-          worker.terminate();
-          inPage();
-        };
-        worker.postMessage({ sampleRate: SAMPLE_RATE });
-      } catch {
-        inPage();
-      }
-    });
+    fetch(workletUrl).catch(() => {});
   }
 
   // Los navegadores solo permiten sonido desde un toque del usuario
@@ -75,29 +38,43 @@ class PanderetaAudio {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       if (!Context) return false;
       this.context = new Context({ latencyHint: 'interactive' });
-
-      const shaper = this.context.createWaveShaper();
-      shaper.curve = softClip();
-      this.output = this.context.createGain();
-      this.output.gain.value = 1.15;
-      this.output.connect(shaper).connect(this.context.destination);
     }
 
     this.playThroughSilentSwitch();
     const resumed = this.context.state === 'running' ? null : this.context.resume();
-    const samples = await this.load();
-    this.banks ??= Object.fromEntries(
-      Object.entries(samples).map(([name, list]) => [
-        name,
-        list.map((data) => {
-          const buffer = this.context.createBuffer(1, data.length, SAMPLE_RATE);
-          buffer.copyToChannel(data, 0);
-          return buffer;
-        }),
-      ]),
-    );
+    this.engine ??= this.inWorklet()
+      .catch(() => this.inPage())
+      .catch((error) => {
+        this.engine = null; // falló la red: el siguiente toque lo vuelve a intentar
+        throw error;
+      });
+    this.order = await this.engine;
     await resumed;
     return this.context.state === 'running';
+  }
+
+  async inWorklet() {
+    await this.context.audioWorklet.addModule(workletUrl);
+    const node = new AudioWorkletNode(this.context, 'pandereta', { numberOfInputs: 0, outputChannelCount: [2] });
+    node.connect(this.context.destination);
+    return (...order) => node.port.postMessage(order);
+  }
+
+  // Navegadores viejos, o la página abierta sin https: la misma simulación sin hilo aparte
+  async inPage() {
+    const { Jingles, BLOCK } = await import('./jingles');
+    const jingles = new Jingles(this.context.sampleRate);
+    jingles.rehearse();
+    const node = this.context.createScriptProcessor(512, 0, 2);
+    node.onaudioprocess = ({ outputBuffer }) => {
+      const [left, right] = [0, 1].map((side) => outputBuffer.getChannelData(side));
+      for (let n = 0; n < left.length; n += BLOCK) {
+        jingles.render(left.subarray(n, n + BLOCK), right.subarray(n, n + BLOCK));
+      }
+    };
+    node.connect(this.context.destination);
+    this.node = node; // si nadie lo guarda, el navegador lo borra y se calla
+    return (action, ...values) => jingles[action](...values);
   }
 
   // En iPhone, el interruptor de silencio también calla las páginas web.
@@ -124,48 +101,23 @@ class PanderetaAudio {
   stop() {
     this.silentPlayer?.pause();
     this.silentPlayer = null;
+    this.order?.('rest');
     this.context?.suspend().catch(() => {});
   }
 
-  play(name, gain, pan = 0) {
-    if (!this.banks || this.context.state !== 'running') return;
-    const bank = this.banks[name];
-    // Nunca la misma toma dos veces seguidas: ahí es donde se nota lo artificial
-    let index = Math.floor(Math.random() * bank.length);
-    if (index === this.last[name]) index = (index + 1) % bank.length;
-    this.last[name] = index;
-
-    const source = this.context.createBufferSource();
-    source.buffer = bank[index];
-    source.playbackRate.value = 0.97 + Math.random() * 0.06;
-    const volume = this.context.createGain();
-    volume.gain.value = gain;
-    source.connect(volume);
-    if (this.context.createStereoPanner && pan) {
-      const panner = this.context.createStereoPanner();
-      panner.pan.value = pan;
-      volume.connect(panner).connect(this.output);
-    } else {
-      volume.connect(this.output);
-    }
-    source.start();
+  tell(...order) {
+    if (this.context?.state === 'running') this.order?.(...order);
   }
 
-  shake(force, pan) {
-    const bank = force < 0.32 ? 'soft' : force < 0.68 ? 'medium' : 'hard';
-    this.play(bank, 0.2 + force * 0.8, pan);
+  // Mueve las sonajas con la fuerza de `hand`: 'phone' (m/s² del sensor) o 'finger'
+  move(hand, { x, y, z }, time) {
+    const seconds = (time - (this.lastMove[hand] ?? 0)) / 1000;
+    this.lastMove[hand] = time;
+    this.tell('move', hand, x, y, z, seconds);
   }
 
-  rattle(force, pan) {
-    this.play('rattle', force * 0.3, pan);
-  }
-
-  hit(force) {
-    this.play('hit', 0.45 + force * 0.55);
-  }
-
-  rim(force, pan) {
-    this.play('rim', 0.4 + force * 0.5, pan);
+  strike({ zone, x, y }, force) {
+    this.tell('strike', zone, force, Math.min(1, Math.hypot(x, y)));
   }
 }
 

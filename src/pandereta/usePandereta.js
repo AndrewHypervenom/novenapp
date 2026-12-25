@@ -38,6 +38,7 @@ export function usePandereta({ canvasRef, padRef, solo }) {
   const sceneRef = useRef(null);
   const soloRef = useRef(solo);
   const strikes = useRef(0);
+  const last = useRef({ strike: -Infinity, shake: -Infinity });
   const [view, setView] = useState('loading'); // loading | ready | flat (sin WebGL)
   const [played, setPlayed] = useState(false);
 
@@ -75,7 +76,7 @@ export function usePandereta({ canvasRef, padRef, solo }) {
   useEffect(() => {
     let cancelled = false;
     let observer;
-    panderetaAudio.load().catch(() => {});
+    panderetaAudio.load();
     panderetaAudio.resume();
 
     const resize = () => {
@@ -115,9 +116,10 @@ export function usePandereta({ canvasRef, padRef, solo }) {
     return () => document.removeEventListener('visibilitychange', wake);
   }, []);
 
+  // Lo que se ve en cada sacudida. El sonido va aparte, con el movimiento completo.
   const shake = useCallback(
-    (force, pan) => {
-      panderetaAudio.shake(force, pan);
+    (force) => {
+      last.current.shake = performance.now();
       sceneRef.current?.shake(force);
       nudge();
       countStrike();
@@ -137,13 +139,14 @@ export function usePandereta({ canvasRef, padRef, solo }) {
     const stop = listenToMotion(({ linear, down, time }) => {
       clearTimeout(timer);
       if (getSession().motion !== 'granted') updateSession({ motion: 'granted' });
+      // El dedo y la vibración también mueven el celular, pero eso no es agitarlo
+      const now = performance.now();
+      if (now - last.current.strike < 80 && now - last.current.shake > 400) return;
+      panderetaAudio.move('phone', linear, time);
       sceneRef.current?.accelerate(linear);
       sceneRef.current?.lean(down);
-      const event = detect(linear.x, linear.y, linear.z, time);
-      if (!event) return;
-      const pan = limit(event.vector[0] / 45, 0.4);
-      if (event.type === 'shake') shake(event.force, pan);
-      else panderetaAudio.rattle(event.force, pan);
+      const force = detect(linear.x, linear.y, linear.z, time);
+      if (force) shake(force);
     });
 
     return () => {
@@ -154,8 +157,8 @@ export function usePandereta({ canvasRef, padRef, solo }) {
 
   const strike = useCallback(
     (spot, force) => {
-      if (spot.zone === 'head') panderetaAudio.hit(force);
-      else panderetaAudio.rim(force, spot.x * 0.3);
+      last.current.strike = performance.now();
+      panderetaAudio.strike(spot, force);
       sceneRef.current?.hit(spot, force);
       nudge();
       navigator.vibrate?.(12);
@@ -199,12 +202,14 @@ export function usePandereta({ canvasRef, padRef, solo }) {
       const vx = ((event.clientX - drag.x) / elapsed) * 1000;
       const vy = ((event.clientY - drag.y) / elapsed) * 1000;
       const speed = Math.hypot(vx, vy);
-      sceneRef.current?.accelerate({ x: limit(-vx / 60, 26), y: limit(vy / 60, 26), z: 0 });
+      const push = { x: limit(-vx / 60, 26), y: limit(vy / 60, 26), z: 0 };
+      panderetaAudio.move('finger', push, event.timeStamp);
+      sceneRef.current?.accelerate(push);
 
-      // Suena al cambiar de dirección, igual que con el celular en la mano
+      // Se sacude al cambiar de dirección, igual que con el celular en la mano
       const turned = vx * drag.vx + vy * drag.vy < 0;
       if (turned && drag.peak > 380 && event.timeStamp - drag.last > 80) {
-        if (getSession().sound) shake(Math.min(1, drag.peak / 2400), limit(vx / 6000, 0.3));
+        if (getSession().sound) shake(Math.min(1, drag.peak / 2400));
         drag.last = event.timeStamp;
         drag.peak = 0;
       }

@@ -49,6 +49,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,webp}', 'icons/*.{svg,png}'],
         navigateFallbackDenylist: [/^\/_vercel\//],
+        importScripts: ['/sw-update.js'],
       },
     }),
   ],

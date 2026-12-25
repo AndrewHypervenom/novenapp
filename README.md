@@ -47,7 +47,7 @@ El sensor de movimiento solo funciona en páginas seguras (`https`). Para probar
 - Vite
 - Tailwind CSS
 - Three.js (pandereta 3D)
-- Web Audio API (el sonido se genera en el momento, sin grabaciones)
+- Web Audio API (simula las sonajas en el momento, sin grabaciones)
 - Framer Motion
 - React Router DOM
 - Radix UI
@@ -106,9 +106,11 @@ npm run dev
 Todos los textos están en `src/content/novena.js`: oraciones, días, gozos y estribillo. El orden en que se reza se cambia ahí mismo, en `novenaOrder`.
 
 #### Pandereta
-- `src/pandereta/shakeDetector.js` para qué tan fuerte hay que agitar (`THRESHOLD`)
-- `src/pandereta/synth.js` para el sonido
+- `src/pandereta/jingles.js` para el sonido: las notas del metal (`METAL`), el parche (`THUMP`) y qué tan fuerte hay que agitar (`QUIET`)
+- `src/pandereta/shakeDetector.js` para el movimiento de la imagen en cada sacudida
 - `src/pandereta/paint.js` para la pintura del parche
+
+Las notas del metal se midieron en las [panderetas grabadas por la Universidad de Iowa](https://theremin.music.uiowa.edu/MIStambourines.html).
 
 #### Temas
 El tema se puede personalizar modificando:
